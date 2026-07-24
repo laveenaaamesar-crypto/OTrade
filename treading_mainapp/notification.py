@@ -1,6 +1,6 @@
 import csv
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 
 APP_DIR = Path(__file__).resolve().parent
@@ -89,6 +89,57 @@ def _safe_parse_date(value):
             continue
 
     return None
+
+
+def get_trayodashi_effective_dates(event_date):
+    if isinstance(event_date, datetime):
+        event_date = event_date.date()
+    elif isinstance(event_date, str):
+        event_date = _safe_parse_date(event_date)
+    elif not isinstance(event_date, date):
+        event_date = _safe_parse_date(event_date)
+
+    if not event_date:
+        return []
+
+    day_of_week = event_date.weekday()
+
+    if day_of_week == 5:
+        return [event_date - timedelta(days=1), event_date + timedelta(days=2)]
+
+    if day_of_week == 6:
+        return [event_date - timedelta(days=2), event_date + timedelta(days=1)]
+
+    return [event_date]
+
+
+def get_purnima_effective_dates(event_date):
+    """If Purnima falls on Saturday or Sunday, treat it as occurring on Monday.
+
+    - If event_date is Saturday: return [Monday]
+    - If event_date is Sunday: return [Monday]
+    - Otherwise: return [event_date]
+    """
+    if isinstance(event_date, datetime):
+        event_date = event_date.date()
+    elif isinstance(event_date, str):
+        event_date = _safe_parse_date(event_date)
+    elif not isinstance(event_date, date):
+        event_date = _safe_parse_date(event_date)
+
+    if not event_date:
+        return []
+
+    day_of_week = event_date.weekday()
+
+    # Saturday -> +2 days (Monday), Sunday -> +1 day (Monday)
+    if day_of_week == 5:
+        return [event_date + timedelta(days=2)]
+
+    if day_of_week == 6:
+        return [event_date + timedelta(days=1)]
+
+    return [event_date]
 
 
 def _load_event_rows(config):
@@ -259,13 +310,25 @@ def get_event_notifications():
         rows = _load_event_rows(config)
 
         for event_row in rows:
-            event_date = event_row["start_dt"].date()
+            if config["key"] == "trayodashi":
+                effective_dates = get_trayodashi_effective_dates(event_row["start_dt"])
+            elif config["key"] == "purnima":
+                effective_dates = get_purnima_effective_dates(event_row["start_dt"])
+            else:
+                effective_dates = [event_row["start_dt"].date()]
 
-            if event_date == today:
-                notifications.append(_build_notification_item(event_row, "today"))
+            for effective_date in effective_dates:
+                effective_row = {
+                    **event_row,
+                    "start_dt": datetime.combine(effective_date, event_row["start_dt"].time()),
+                }
+                event_date = effective_row["start_dt"].date()
 
-            if event_date == tomorrow:
-                notifications.append(_build_notification_item(event_row, "upcoming"))
+                if event_date == today:
+                    notifications.append(_build_notification_item(effective_row, "today"))
+
+                if event_date == tomorrow:
+                    notifications.append(_build_notification_item(effective_row, "upcoming"))
 
     reversal_rows = _load_reversal_rows()
 

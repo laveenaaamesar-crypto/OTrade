@@ -11,7 +11,7 @@ DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 
 ALLOWED_HOSTS = [
     host.strip()
-    for host in os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost,167.86.110.13").split(",")
+    for host in os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost,169.58.64.212").split(",")
     if host.strip()
 ]
 

@@ -9,7 +9,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from .forms import LoginForm
-from .notification import get_notification_context, add_custom_notification_to_session, get_unread_popup_notifications
+from .notification import (
+    add_custom_notification_to_session,
+    get_notification_context,
+    get_trayodashi_effective_dates,
+    get_purnima_effective_dates,
+    get_unread_popup_notifications,
+)
 from .pinbar import scan_pinbar_signals
 from .services.angel_api import AngelBroker
 from .services.nifty50_loader import get_dashboard_symbols
@@ -1291,24 +1297,47 @@ def build_calendar_events():
         for item in csv_items:
             actual_title = item["title"] if item["title"] else config["title"]
             label = f'{item["display_date"]} {actual_title}'
+            effective_dates = []
 
-            events.append({
-                "title": actual_title,
-                "start": item["date"],
-                "allDay": True,
-                "backgroundColor": config["color"],
-                "borderColor": config["color"],
-                "textColor": config["text_color"],
-                "classNames": [f"event-{event_key}"],
-                "extendedProps": {
-                    "eventType": event_key,
-                    "label": label,
-                    "shortLabel": actual_title,
-                    "displayDate": item["display_date"],
-                    "symbol": config["symbol"],
-                    "markerColor": config["color"],
-                },
-            })
+            if event_key == "trayodashi":
+                try:
+                    effective_dates = get_trayodashi_effective_dates(datetime.fromisoformat(item["date"]))
+                except ValueError:
+                    effective_dates = [item["date"]]
+            elif event_key == "purnima":
+                try:
+                    effective_dates = get_purnima_effective_dates(datetime.fromisoformat(item["date"]))
+                except ValueError:
+                    effective_dates = [item["date"]]
+            else:
+                effective_dates = [item["date"]]
+
+            for effective_date in effective_dates:
+                effective_display_date = effective_date
+                if isinstance(effective_date, date):
+                    effective_display_date = effective_date.strftime("%d %b %Y")
+                elif isinstance(effective_date, str):
+                    effective_display_date = effective_date
+
+                events.append({
+                    "title": actual_title,
+                    "start": effective_date if isinstance(effective_date, str) else effective_date.isoformat(),
+                    "allDay": True,
+                    "backgroundColor": config["color"],
+                    "borderColor": config["color"],
+                    "textColor": config["text_color"],
+                    "classNames": [f"event-{event_key}"],
+                    "extendedProps": {
+                        "eventType": event_key,
+                        "label": f'{effective_display_date} {actual_title}',
+                        "shortLabel": actual_title,
+                        "displayDate": effective_display_date,
+                        "source_date": item.get("date"),
+                        "effective_date": effective_date if isinstance(effective_date, str) else effective_date.isoformat(),
+                        "symbol": config["symbol"],
+                        "markerColor": config["color"],
+                    },
+                })
 
     reversal_config = EVENT_SOURCES["reversal"]
     current_year = date.today().year

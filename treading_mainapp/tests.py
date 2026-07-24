@@ -1,12 +1,12 @@
 import json
 import tempfile
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
-from .notification import _build_notification_item, sync_notifications_to_session
+from .notification import _build_notification_item, get_trayodashi_effective_dates, sync_notifications_to_session
 from .services.nifty50_loader import get_dashboard_symbols, get_nifty50_data, get_nifty50_symbols, get_symbol_token_map
 from .views import build_calendar_events
 
@@ -76,6 +76,15 @@ class CalendarEventTests(SimpleTestCase):
 
 
 class NotificationSyncTests(SimpleTestCase):
+    def test_weekend_trayodashi_uses_friday_and_monday_dates(self):
+        sunday_dates = [
+            get_trayodashi_effective_dates(datetime(2026, 7, 12, 10, 0)),
+            get_trayodashi_effective_dates(datetime(2026, 7, 26, 10, 0)),
+        ]
+
+        self.assertEqual(sunday_dates[0], [date(2026, 7, 10), date(2026, 7, 13)])
+        self.assertEqual(sunday_dates[1], [date(2026, 7, 24), date(2026, 7, 27)])
+
     class DummySession(dict):
         def __init__(self):
             super().__init__()
